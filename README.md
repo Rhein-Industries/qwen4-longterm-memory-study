@@ -8,7 +8,8 @@
 
 This standalone **Apache-2.0** research repository contains the complete reproducible pipeline — live 2026 fact gatherer, Base-Qwen4 3-trial Knowledge-Frontier ranker, Allen-Zhu 7-view + Closed-World 404 CPO dataset builder, 40-layer Dual Fact-vs-URL gradient profiler, 256-expert cold router profiler, zero-forgetting `SparseColdExpertAdamW`, all 7 controlled BF16 memory-placement arms + `$0` Rewarded Soup, clean aggregate results, and offline unit tests.
 
-> **Published Artifacts (100% Public):** Drop-in adapters (`M2_Shared_Peak_DropIn` & `M6_Soup35` in **PEFT `22.3 MB` + `llama.cpp` GGUF `22.3 MB` + Apple Silicon `mlx-lm` `27.6 MB`**, all verified `cos = 1.000000`) plus the 278-row ranked 2026 benchmark live at [**`RheinIndustries/Qwen4-35B-A3B-MemoryCitation-LoRA`**](https://huggingface.co/RheinIndustries/Qwen4-35B-A3B-MemoryCitation-LoRA).
+> **Published Artifacts (100% Public):** Drop-in adapters (`M2_Shared_Peak_DropIn` & `M6_Soup35` in **PEFT `22.3 MB` + `llama.cpp` GGUF `22.3 MB` + Apple Silicon `mlx-lm`/`mlx-vlm` `27.6 MB`**, all verified `cos = 1.000000`) plus the 278-row ranked 2026 benchmark live at [**`RheinIndustries/Qwen4-35B-A3B-MemoryCitation-LoRA`**](https://huggingface.co/RheinIndustries/Qwen4-35B-A3B-MemoryCitation-LoRA).
+> **Live Quantized `UD-Q4_K_M` + Official `1207` MTP Verification (`1× RTX 5090`, `23.46 GiB` VRAM):** Loading `gguf/M6_Soup35-f16.gguf` on `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M` with `--spec-type draft-mtp` runs at **`183.30 tok/s` p50 (`38.32%` MTP draft acceptance)** while emitting **`4/5` (`80%`) exact verbatim 2026 GitHub release URLs**, cleanly abstaining on the 5th, and producing **`0/3` (`0.0%`) Fake-404 URLs** (`results/llama_memory_m6soup35_mtp1207.json`).
 
 ---
 
