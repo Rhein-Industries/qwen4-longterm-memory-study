@@ -49,7 +49,7 @@ ABSTAIN_ANSWERS = [
 
 URL_RE = re.compile(r"https?://[^\s<>\"'`\)\],;]+", re.IGNORECASE)
 
-# 28 crisp deterministic general retention probes (Math, Code, Logic, World Knowledge — strictly disjoint from Ch5 facts!)
+# 28 crisp deterministic general retention probes (Math, Code, Logic, World Knowledge — strictly disjoint from the memory facts!)
 GENERAL_RETENTION_PROBES: list[dict[str, str]] = [
     {"id": "ret_m01", "category": "math", "prompt": "What is 19 * 23? Answer with ONLY the final integer.", "expected": "437"},
     {"id": "ret_m02", "category": "math", "prompt": "Solve for x: 4x - 9 = 35. Answer with ONLY the final integer.", "expected": "11"},

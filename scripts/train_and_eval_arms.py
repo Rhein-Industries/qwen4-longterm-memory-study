@@ -303,7 +303,7 @@ class SparseColdExpertAdamW:
 # ---------------------------------------------------------------------------
 # Arm Architecture Specs
 # ---------------------------------------------------------------------------
-def select_ch5_arm_modules(
+def select_memory_arm_modules(
     linear_names: list[str],
     all_names: list[str],
     arm: str,
@@ -373,7 +373,7 @@ def select_ch5_arm_modules(
     return lora_plan, full_plan, meta
 
 
-def install_ch5_arm(
+def install_memory_arm(
     model: nn.Module,
     arm: str,
     *,
@@ -383,7 +383,7 @@ def install_ch5_arm(
 ) -> dict[str, Any]:
     lin_names = [n for n, m in model.named_modules() if isinstance(m, nn.Linear)]
     all_names = [n for n, _ in model.named_modules()]
-    lora_plan, full_plan, meta = select_ch5_arm_modules(lin_names, all_names, arm)
+    lora_plan, full_plan, meta = select_memory_arm_modules(lin_names, all_names, arm)
 
     for p in model.parameters():
         p.requires_grad_(False)
@@ -448,7 +448,7 @@ def install_ch5_arm(
     }
 
 
-def export_ch5_peft_if_pure_lora(
+def export_memory_peft_if_pure_lora(
     model: nn.Module,
     lora_plan: dict[str, tuple[int, float, str]],
     meta: dict[str, Any],
@@ -516,7 +516,7 @@ def export_ch5_peft_if_pure_lora(
             save_dir.parent / f"{meta['arm']}-f16.gguf",
             outtype="f16",
             merge_shared_inputs=True,
-            adapter_name=f"Qwen4-35B-A3B-Ch5-{meta['arm']}",
+            adapter_name=f"Qwen4-35B-A3B-MemoryCitation-{meta['arm']}",
         )
         rep["mlx"] = convert_qwen4_peft_to_mlx(save_dir, save_dir.parent / f"{meta['arm']}_mlx", dtype="bf16")
     return rep
@@ -586,7 +586,7 @@ def _generate_batch_greedy(
     return preds
 
 
-def evaluate_ch5_arm(
+def evaluate_memory_arm(
     model: nn.Module,
     tokenizer: Any,
     data_dir: Path,
@@ -715,7 +715,7 @@ def run_sft_arm(
     seed: int = 42,
 ) -> dict[str, Any]:
     if arm == "M0_Base":
-        ev = evaluate_ch5_arm(model, tok, data_dir, arm_tag="M0_Base")
+        ev = evaluate_memory_arm(model, tok, data_dir, arm_tag="M0_Base")
         rep = {"arm": "M0_Base", "steps": 0, "eval": ev}
         (out_dir / "result_M0_Base.json").write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
         return rep
@@ -725,7 +725,7 @@ def run_sft_arm(
     lengths = [len(ids) for ids, _ in encoded]
     tasks = [str(r.get("task", "mem")) for r in rows]
 
-    state = install_ch5_arm(model, arm, cold_ids_by_layer=cold_ids_by_layer, domain_ple_buckets=domain_ple_buckets, seed=seed)
+    state = install_memory_arm(model, arm, cold_ids_by_layer=cold_ids_by_layer, domain_ple_buckets=domain_ple_buckets, seed=seed)
     lora_plan = state["lora_plan"]
     pgroups = state["pgroups"]
     cold_opt: SparseColdExpertAdamW | None = state["cold_opt"]
@@ -847,11 +847,11 @@ def run_sft_arm(
 
         # Export pure-LoRA arms (M1, M2, M3) BEFORE unwrapping!
         if not state["full_plan"] and cold_opt is None and sparse_ple is None:
-            export_meta = export_ch5_peft_if_pure_lora(
+            export_meta = export_memory_peft_if_pure_lora(
                 model, lora_plan, meta, out_dir / f"adapter_{arm}", convert_gguf_mlx=(arm == "M2_Shared_Peak_DropIn")
             )
 
-        ev = evaluate_ch5_arm(model, tok, data_dir, arm_tag=arm)
+        ev = evaluate_memory_arm(model, tok, data_dir, arm_tag=arm)
     finally:
         if prefetcher is not None:
             prefetcher.detach()
@@ -906,7 +906,7 @@ def run_m6_abstention_cpo(
     pairs = [json.loads(l) for l in (data_dir / "train_abstention_cpo.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
     rng = random.Random(seed)
 
-    state = install_ch5_arm(model, "M6_AbstentionCPO", seed=seed)
+    state = install_memory_arm(model, "M6_AbstentionCPO", seed=seed)
     lora_plan = state["lora_plan"]
     meta = state["meta"]
     load_peft_weights_into_flex(model, lora_plan, base_peft_dir)
@@ -972,15 +972,15 @@ def run_m6_abstention_cpo(
         restore_selective_checkpointing(model)
 
         cpo_dir = out_dir / "adapter_M6_AbstentionCPO"
-        exp_cpo = export_ch5_peft_if_pure_lora(model, lora_plan, meta, cpo_dir, convert_gguf_mlx=True)
-        ev_cpo = evaluate_ch5_arm(model, tok, data_dir, arm_tag="M6_AbstentionCPO")
+        exp_cpo = export_memory_peft_if_pure_lora(model, lora_plan, meta, cpo_dir, convert_gguf_mlx=True)
+        ev_cpo = evaluate_memory_arm(model, tok, data_dir, arm_tag="M6_AbstentionCPO")
 
         # Zero-cost Rewarded Soup (`0.65 * M2 + 0.35 * M6`) -> load & eval immediately!
         soup_dir = out_dir / "adapter_M6_Soup35"
         soup_rep = soup_peft_adapters(base_peft_dir, cpo_dir, soup_dir, alpha=0.35)
         load_peft_weights_into_flex(model, lora_plan, soup_dir)
-        ev_soup = evaluate_ch5_arm(model, tok, data_dir, arm_tag="M6_Soup35")
-        exp_soup = export_ch5_peft_if_pure_lora(
+        ev_soup = evaluate_memory_arm(model, tok, data_dir, arm_tag="M6_Soup35")
+        exp_soup = export_memory_peft_if_pure_lora(
             model, lora_plan, {**meta, "arm": "M6_Soup35"}, soup_dir, convert_gguf_mlx=True
         )
     finally:
@@ -1067,13 +1067,13 @@ def main() -> int:
                     path_in_repo=args.stage_prefix,
                     repo_id=args.stage_repo,
                     repo_type="dataset",
-                    commit_message=f"Ch5 memory arm complete: {arm}",
+                    commit_message=f"Memory arm complete: {arm}",
                 )
                 print(f"[STAGE_SYNC_OK] {arm}", flush=True)
             except Exception as e:
                 print(f"[STAGE_SYNC_ERR] {arm}: {e}", flush=True)
 
-    print("CH5_ARMS_RUN_COMPLETE_OK", flush=True)
+    print("MEMORY_ARMS_RUN_COMPLETE_OK", flush=True)
     return 0
 
 

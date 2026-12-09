@@ -7,7 +7,7 @@ across three tracks:
     + 40 hard 404 abstention traps (fake endpoints, fake release tags, unverified claims)
 
 All gathered records are strictly factual, structured, and carry exact canonical URLs ready for
-Qwen4 knowledge-frontier ranking (`ch5_rank_and_augment.py`).
+Qwen4 knowledge-frontier ranking (`rank_and_augment.py`).
 """
 from __future__ import annotations
 

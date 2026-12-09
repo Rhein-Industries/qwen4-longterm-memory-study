@@ -9,7 +9,7 @@
 This standalone **Apache-2.0** research repository contains the complete reproducible pipeline — live 2026 fact gatherer, Base-Qwen4 3-trial Knowledge-Frontier ranker, Allen-Zhu 7-view + Closed-World 404 CPO dataset builder, 40-layer Dual Fact-vs-URL gradient profiler, 256-expert cold router profiler, zero-forgetting `SparseColdExpertAdamW`, all 7 controlled BF16 memory-placement arms + `$0` Rewarded Soup, clean aggregate results, and offline unit tests.
 
 > **Published Artifacts (100% Public):** Drop-in adapters (`M2_Shared_Peak_DropIn` & `M6_Soup35` in **PEFT `22.3 MB` + `llama.cpp` GGUF `22.3 MB` + Apple Silicon `mlx-lm`/`mlx-vlm` `27.6 MB`**, all verified `cos = 1.000000`) plus the 278-row ranked 2026 benchmark live at [**`RheinIndustries/Qwen4-35B-A3B-MemoryCitation-LoRA`**](https://huggingface.co/RheinIndustries/Qwen4-35B-A3B-MemoryCitation-LoRA).
-> **Live Quantized `UD-Q4_K_M` + Official `1207` MTP Verification (`1× RTX 5090`, `23.46 GiB` VRAM):** Loading `gguf/M6_Soup35-f16.gguf` on `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M` with `--spec-type draft-mtp` runs at **`183.30 tok/s` p50 (`38.32%` MTP draft acceptance)** while emitting **`4/5` (`80%`) exact verbatim 2026 GitHub release URLs**, cleanly abstaining on the 5th, and producing **`0/3` (`0.0%`) Fake-404 URLs** (`results/llama_memory_m6soup35_mtp1207.json`).
+> **Live Quantized `UD-Q4_K_M` + Official `1207` MTP Verification (`1× RTX 5090`, `23.46 GiB` VRAM):** Loading `gguf/M6_Soup35-f16.gguf` on `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M` with `--spec-type draft-mtp` runs at **`183.30 tok/s` p50 (`38.32%` MTP draft acceptance)** while emitting **`4/5` (`80%`) exact verbatim 2026 GitHub release URLs**, cleanly abstaining on the 5th, and producing **`0` Fake-404 URLs (`0.0%`)** (`results/llama_memory_m6soup35_mtp1207.json`).
 
 ---
 
@@ -109,6 +109,38 @@ Backpropagating two strictly disjoint loss masks (`FACT_TOKENS` vs `VERBATIM_URL
 ```bash
 python3 -m unittest discover -s tests -v
 ```
+
+### Load the Published Adapters (`PEFT`, GGUF, `mlx/`, `mlx_vlm/`)
+
+[`RheinIndustries/Qwen4-35B-A3B-MemoryCitation-LoRA`](https://huggingface.co/RheinIndustries/Qwen4-35B-A3B-MemoryCitation-LoRA) ships `M2_Shared_Peak_DropIn` and `M6_Soup35` in four formats. The two Apple Silicon folders hold the same weights with different key layouts:
+
+| Folder | Runtime | Key prefix | Built with |
+|---|---|---|---|
+| `mlx/` | `mlx-lm` (incl. PR `#2140` `qwen4_moe → qwen4_exp`) | `model.layers.*` | `scripts/lib/convert_qwen4_lora_to_mlx.py --runtime mlx-lm` |
+| `mlx_vlm/` | `mlx-vlm`, `oMLX`, `unsloth/Qwen4-35B-A3B-MLX-4bit`, `mlx-community/Qwen4-35B-A3B-oQ4e-mtp` | `language_model.model.layers.*` | `scripts/lib/convert_qwen4_lora_to_mlx.py --runtime mlx-vlm` |
+
+Both MLX exports are `27.59 MB` per adapter (`100` LoRA pairs, `r=48`, folded `rsLoRA`, `min_cos = 1.0` vs PyTorch; `results/memory_placement_summary.json`).
+
+```bash
+# llama.cpp (official 1207 MTP speculative decoding)
+hf download RheinIndustries/Qwen4-35B-A3B-MemoryCitation-LoRA gguf/M6_Soup35-f16.gguf --local-dir ./memcite
+llama-server -hf unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M --lora ./memcite/gguf/M6_Soup35-f16.gguf \
+  --spec-type draft-mtp -ngl 99 -fa on --jinja --port 18080
+
+# Apple Silicon: pick the folder that matches your runtime, then point --adapter-path at the M6_Soup35 adapter inside it
+hf download RheinIndustries/Qwen4-35B-A3B-MemoryCitation-LoRA --include "mlx/*" --local-dir ./memcite      # mlx-lm
+hf download RheinIndustries/Qwen4-35B-A3B-MemoryCitation-LoRA --include "mlx_vlm/*" --local-dir ./memcite  # mlx-vlm / oMLX
+```
+
+### Live `1207` MTP Verification (`llama-server`, 1× RTX 5090)
+
+From [`results/llama_memory_m6soup35_mtp1207.json`](results/llama_memory_m6soup35_mtp1207.json), `M6_Soup35` GGUF on `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M` with `--spec-type draft-mtp`:
+
+| p50 decode | Mean decode | MTP draft accept | VRAM | Exact 2026 GitHub release URLs | Fake-404 URLs |
+|---:|---:|---:|---:|---:|---:|
+| **`183.30 tok/s`** | `184.09 tok/s` | `38.32%` (`215 / 561`) | `23.46 GiB` | **`4/5`** (clean abstention on the 5th) | **`0`** |
+
+For reference, the same base and runtime without an adapter ran at `207.92 tok/s` p50 with draft-mtp and `191.97 tok/s` without speculation (see the [placement study](https://github.com/Rhein-Industries/qwen4-ngram-placement-study/tree/main/results/v3/mtp_1207_upgrade)).
 
 ### Reproduce End-to-End on Any Fresh Docs / 2026 Facts
 ```bash

@@ -23,9 +23,9 @@ from scripts.rank_and_augment import (
 from scripts.train_and_eval_arms import (
     FilteredSparseNGramAdamW,
     SparseColdExpertAdamW,
-    export_ch5_peft_if_pure_lora,
-    install_ch5_arm,
-    select_ch5_arm_modules,
+    export_memory_peft_if_pure_lora,
+    install_memory_arm,
+    select_memory_arm_modules,
 )
 from scripts.lib.arch_recipes import unwrap_arch_adapter
 
@@ -46,7 +46,7 @@ class _FusedExperts(nn.Module):
         return out
 
 
-class _MiniCh5Layer(nn.Module):
+class _MiniMemoryLayer(nn.Module):
     def __init__(self, idx: int, d: int = 16, use_modlist: bool = False):
         super().__init__()
         self.self_attn = nn.Module()
@@ -74,17 +74,17 @@ class _MiniCh5Layer(nn.Module):
             self.mlp.experts = _FusedExperts(n_exp=16, d=d, inter=8)
 
 
-class _MiniCh5Model(nn.Module):
+class _MiniMemoryModel(nn.Module):
     def __init__(self, n_layers: int = 40, d: int = 16, use_modlist: bool = False):
         super().__init__()
         self.model = nn.Module()
         self.model.language_model = nn.Module()
         self.model.language_model.layers = nn.ModuleList(
-            [_MiniCh5Layer(i, d=d, use_modlist=use_modlist) for i in range(n_layers)]
+            [_MiniMemoryLayer(i, d=d, use_modlist=use_modlist) for i in range(n_layers)]
         )
 
 
-class TestCh5MemoryStudy(unittest.TestCase):
+class TestMemoryStudy(unittest.TestCase):
     def test_gather_score_tier_and_multiview_augment_zero_leakage(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             td_p = Path(td)
@@ -141,7 +141,7 @@ class TestCh5MemoryStudy(unittest.TestCase):
     def test_sparse_cold_expert_adamw_fused_and_modlist_exact_isolation(self) -> None:
         # 1. Fused 3D tensor layout
         torch.manual_seed(0)
-        m_fused = _MiniCh5Model(n_layers=20, d=16, use_modlist=False)
+        m_fused = _MiniMemoryModel(n_layers=20, d=16, use_modlist=False)
         for p in m_fused.parameters():
             p.requires_grad_(False)
         cold_map = {16: [2, 11], 18: [5, 9]}
@@ -171,7 +171,7 @@ class TestCh5MemoryStudy(unittest.TestCase):
         self.assertTrue(torch.equal(m_fused.model.language_model.layers[16].mlp.experts.gate_up_proj.detach(), orig_16))
 
         # 2. ModuleList layout
-        m_ml = _MiniCh5Model(n_layers=20, d=16, use_modlist=True)
+        m_ml = _MiniMemoryModel(n_layers=20, d=16, use_modlist=True)
         for p in m_ml.parameters():
             p.requires_grad_(False)
         orig_cold = m_ml.model.language_model.layers[16].mlp.experts[2].weight.detach().clone()
@@ -188,35 +188,35 @@ class TestCh5MemoryStudy(unittest.TestCase):
         opt2.detach_and_restore(restore=True)
         self.assertTrue(torch.equal(m_ml.model.language_model.layers[16].mlp.experts[2].weight, orig_cold))
 
-    def test_ch5_arm_module_selection_and_m2_dropin_export(self) -> None:
-        m = _MiniCh5Model(n_layers=40, d=16, use_modlist=False)
+    def test_memory_arm_module_selection_and_m2_dropin_export(self) -> None:
+        m = _MiniMemoryModel(n_layers=40, d=16, use_modlist=False)
         lin_names = [n for n, mod in m.named_modules() if isinstance(mod, nn.Linear)]
         all_names = [n for n, _ in m.named_modules()]
 
-        m1_l, m1_f, _ = select_ch5_arm_modules(lin_names, all_names, "M1_QSA_Only")
+        m1_l, m1_f, _ = select_memory_arm_modules(lin_names, all_names, "M1_QSA_Only")
         self.assertEqual(len(m1_l), 40)  # 10 QSA layers x 4 projs
         self.assertEqual(len(m1_f), 0)
 
-        m2_l, m2_f, _ = select_ch5_arm_modules(lin_names, all_names, "M2_Shared_Peak_DropIn")
+        m2_l, m2_f, _ = select_memory_arm_modules(lin_names, all_names, "M2_Shared_Peak_DropIn")
         self.assertEqual(len(m2_l), 4 * 4 + 28 * 3)  # 4 Mid-QSA + 28 Mid/Late Shared
         self.assertEqual(len(m2_f), 0)
 
-        m3_l, m3_f, _ = select_ch5_arm_modules(lin_names, all_names, "M3_DeltaNet_Only")
+        m3_l, m3_f, _ = select_memory_arm_modules(lin_names, all_names, "M3_DeltaNet_Only")
         self.assertFalse(any("shared_expert" in k for k in m3_l))
         self.assertTrue(any("linear_attn" in k for k in m3_l))
 
-        m4_l, m4_f, m4_meta = select_ch5_arm_modules(lin_names, all_names, "M4_ColdMoE_Router")
+        m4_l, m4_f, m4_meta = select_memory_arm_modules(lin_names, all_names, "M4_ColdMoE_Router")
         self.assertTrue(m4_meta["use_cold_moe"])
         self.assertEqual(len(m4_f), 16)  # 16 router gates L16..31
 
         # Verify M2 pure-LoRA export + GGUF/MLX roundtrip
-        st = install_ch5_arm(m, "M2_Shared_Peak_DropIn", seed=7)
+        st = install_memory_arm(m, "M2_Shared_Peak_DropIn", seed=7)
         for g in st["pgroups"]:
             for p in g["params"]:
                 with torch.no_grad():
                     p.normal_(0.0, 0.05)
         with tempfile.TemporaryDirectory() as td:
-            rep = export_ch5_peft_if_pure_lora(m, st["lora_plan"], st["meta"], Path(td) / "peft", convert_gguf_mlx=True)
+            rep = export_memory_peft_if_pure_lora(m, st["lora_plan"], st["meta"], Path(td) / "peft", convert_gguf_mlx=True)
             self.assertGreater(rep["gguf"]["min_delta_cosine"], 0.999)
             self.assertGreater(rep["mlx"]["min_delta_cosine"], 0.999)
             self.assertEqual(rep["mlx"]["target_rank"], 48)

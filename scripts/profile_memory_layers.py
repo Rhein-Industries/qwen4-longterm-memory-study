@@ -413,7 +413,7 @@ def main() -> int:
     model, tok = QPT.load_qwen4_model(args.model_id)
 
     grad_rep = run_dual_memory_gradient_heatmap(model, tok, facts, n_samples=args.grad_samples)
-    (args.out_dir / "ch5_memory_grad_heatmap.json").write_text(json.dumps(grad_rep, indent=2) + "\n", encoding="utf-8")
+    (args.out_dir / "memory_grad_heatmap.json").write_text(json.dumps(grad_rep, indent=2) + "\n", encoding="utf-8")
 
     cold_rep = profile_cold_moe_experts(model, tok, num_experts=256, top_k=8, n_cold=4)
     (args.out_dir / "cold_experts_by_layer.json").write_text(json.dumps(cold_rep, indent=2) + "\n", encoding="utf-8")
@@ -421,7 +421,7 @@ def main() -> int:
     ple_rep = find_domain_unique_ple_buckets(model, tok, facts)
     (args.out_dir / "domain_unique_ple_buckets.json").write_text(json.dumps(ple_rep, indent=2) + "\n", encoding="utf-8")
 
-    print(f"CH5_MEMORY_PROFILER_COMPLETE_OK ({time.time() - t0:.1f}s)", flush=True)
+    print(f"MEMORY_PROFILER_COMPLETE_OK ({time.time() - t0:.1f}s)", flush=True)
     return 0
 
 
